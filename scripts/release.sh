@@ -34,6 +34,14 @@ trap 'rm -f "$ITEM_FILE"' EXIT
 die() { echo "ERROR: $*" >&2; exit 1; }
 note() { echo ">>> $*"; }
 
+# Sparkle's checkout also ships a legacy DSA script with the same name. Only the
+# SPM artifact binary is the EdDSA tool, and find's order is not stable, so match
+# its path instead of taking whichever 'sign_update' comes first.
+find_sign_update() {
+  find build/DerivedData ~/Library/Developer/Xcode/DerivedData \
+    -path '*/artifacts/sparkle/Sparkle/bin/sign_update' -type f 2>/dev/null | sed -n 1p
+}
+
 # ---- Preflight (no build yet) ----------------------------------------------
 preflight() {
   note "Preflight"
@@ -64,8 +72,7 @@ build_sign_hash() {
   make dmg > /tmp/afterwords-release-build.log 2>&1 \
     || die "make dmg failed — see /tmp/afterwords-release-build.log"
 
-  SIGN_UPDATE="$(find build/DerivedData ~/Library/Developer/Xcode/DerivedData \
-    -name sign_update -type f 2>/dev/null | head -n1)"
+  SIGN_UPDATE="$(find_sign_update)"
   [ -n "$SIGN_UPDATE" ] || die "sign_update not found (did make dmg fetch Sparkle?)"
 
   local out; out="$("$SIGN_UPDATE" "$DMG")"
@@ -120,8 +127,7 @@ resume_from_published() {
   local tmp; tmp="$(mktemp -d)"
   gh release download "$TAG" --pattern "Afterwords.dmg" --dir "$tmp" \
     || die "release $TAG exists but Afterwords.dmg asset is missing — fix manually"
-  SIGN_UPDATE="$(find build/DerivedData ~/Library/Developer/Xcode/DerivedData \
-    -name sign_update -type f 2>/dev/null | head -n1)"
+  SIGN_UPDATE="$(find_sign_update)"
   [ -n "$SIGN_UPDATE" ] || die "sign_update not found — run 'make dmg' once to fetch Sparkle"
   # Integrity: never sign bytes we can't verify. The trusted SHA-256 is the one
   # the original publish run committed to git at $MANIFEST — NOT the mutable
